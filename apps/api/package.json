@@ -1,0 +1,28 @@
+{
+  "name": "@circlecall/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "prisma:generate": "prisma generate",
+    "prisma:push": "prisma db push"
+  },
+  "dependencies": {
+    "@fastify/cors": "latest",
+    "@fastify/jwt": "latest",
+    "@prisma/client": "^6.19.3",
+    "bullmq": "latest",
+    "fastify": "latest",
+    "ioredis": "latest",
+    "livekit-server-sdk": "latest",
+    "prisma": "^6.2.1",
+    "zod": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "latest",
+    "tsx": "latest",
+    "typescript": "latest"
+  }
+}

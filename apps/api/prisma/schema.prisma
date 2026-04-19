@@ -1,0 +1,364 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                String              @id @default(cuid())
+  email             String              @unique
+  name              String?
+  avatarUrl         String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  workspaceMembers  WorkspaceMember[]
+  hostedMeetings    Meeting[]           @relation("MeetingHost")
+  participantRows   MeetingParticipant[]
+  notes             MeetingNote[]
+  actionItemsOwned  ActionItem[]        @relation("ActionOwner")
+  auditLogs         AuditLog[]
+}
+
+model Workspace {
+  id          String             @id @default(cuid())
+  name        String
+  slug        String             @unique
+  logoUrl     String?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  members     WorkspaceMember[]
+  meetings    Meeting[]
+  settings    WorkspaceSettings?
+}
+
+model WorkspaceMember {
+  id          String        @id @default(cuid())
+  workspaceId String
+  userId      String
+  role        MemberRole    @default(MEMBER)
+  createdAt   DateTime      @default(now())
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model WorkspaceSettings {
+  id                    String    @id @default(cuid())
+  workspaceId           String    @unique
+  allowGuestJoin        Boolean   @default(true)
+  requireWaitingRoom    Boolean   @default(false)
+  recordingDefault      Boolean   @default(false)
+  transcriptionDefault  Boolean   @default(false)
+  retentionDays         Int?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Meeting {
+  id                  String                @id @default(cuid())
+  workspaceId         String
+  hostId              String
+  title               String
+  description         String?
+  roomName            String                @unique
+  joinCode            String?               @unique
+  scheduledStartAt    DateTime?
+  startedAt           DateTime?
+  endedAt             DateTime?
+  status              MeetingStatus         @default(SCHEDULED)
+  visibility          MeetingVisibility     @default(WORKSPACE)
+  waitingRoomEnabled  Boolean               @default(false)
+  recordingEnabled    Boolean               @default(false)
+  transcriptEnabled   Boolean               @default(false)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  workspace           Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  host                User                  @relation("MeetingHost", fields: [hostId], references: [id])
+  participants        MeetingParticipant[]
+  invites             MeetingInvite[]
+  chatMessages        ChatMessage[]
+  events              MeetingEvent[]
+  waitingEntries      WaitingRoomEntry[]
+  notes               MeetingNote[]
+  recording           Recording?
+  transcript          Transcript?
+  summaries           Summary[]
+  actionItems         ActionItem[]
+
+  @@index([workspaceId, status])
+  @@index([hostId, status])
+  @@index([scheduledStartAt])
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELLED
+}
+
+enum MeetingVisibility {
+  PRIVATE
+  WORKSPACE
+  PUBLIC_LINK
+}
+
+model MeetingInvite {
+  id             String      @id @default(cuid())
+  meetingId      String
+  email          String?
+  token          String      @unique
+  role           MeetingRole @default(PARTICIPANT)
+  expiresAt      DateTime?
+  usedAt         DateTime?
+  createdAt      DateTime    @default(now())
+
+  meeting        Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+}
+
+model MeetingParticipant {
+  id                String                 @id @default(cuid())
+  meetingId         String
+  userId            String?
+  displayName       String
+  email             String?
+  role              MeetingRole            @default(PARTICIPANT)
+  joinSource        JoinSource             @default(DIRECT)
+  joinedAt          DateTime               @default(now())
+  leftAt            DateTime?
+  lastSeenAt        DateTime?
+  wasAdmitted       Boolean                @default(false)
+  isGuest           Boolean                @default(false)
+
+  meeting           Meeting                @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user              User?                  @relation(fields: [userId], references: [id])
+
+  @@index([meetingId, joinedAt])
+  @@index([userId])
+}
+
+enum MeetingRole {
+  HOST
+  CO_HOST
+  PARTICIPANT
+  VIEWER
+}
+
+enum JoinSource {
+  DIRECT
+  INVITE
+  GUEST_LINK
+  WORKSPACE
+}
+
+model WaitingRoomEntry {
+  id              String      @id @default(cuid())
+  meetingId       String
+  userId          String?
+  displayName     String
+  email           String?
+  status          WaitingStatus @default(PENDING)
+  requestedAt     DateTime    @default(now())
+  reviewedAt      DateTime?
+  reviewedById    String?
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, status])
+}
+
+enum WaitingStatus {
+  PENDING
+  ADMITTED
+  DENIED
+}
+
+model ChatMessage {
+  id              String      @id @default(cuid())
+  meetingId       String
+  senderUserId    String?
+  senderName      String
+  scope           ChatScope   @default(ROOM)
+  targetUserId    String?
+  content         String      @db.Text
+  createdAt       DateTime    @default(now())
+  deletedAt       DateTime?
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+}
+
+enum ChatScope {
+  ROOM
+  PRIVATE
+  SYSTEM
+}
+
+model MeetingEvent {
+  id              String      @id @default(cuid())
+  meetingId       String
+  actorUserId     String?
+  type            MeetingEventType
+  payload         Json
+  createdAt       DateTime    @default(now())
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+  @@index([type])
+}
+
+enum MeetingEventType {
+  MEETING_CREATED
+  MEETING_STARTED
+  MEETING_ENDED
+  PARTICIPANT_JOINED
+  PARTICIPANT_LEFT
+  WAITING_ADMITTED
+  WAITING_DENIED
+  PARTICIPANT_KICKED
+  PARTICIPANT_MUTED
+  PARTICIPANT_CAMERA_DISABLED
+  RECORDING_STARTED
+  RECORDING_STOPPED
+  HAND_RAISED
+  HAND_LOWERED
+  REACTION_SENT
+}
+
+model MeetingNote {
+  id              String      @id @default(cuid())
+  meetingId       String
+  authorUserId    String?
+  content         String      @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  author          User?       @relation(fields: [authorUserId], references: [id])
+
+  @@index([meetingId])
+}
+
+model Recording {
+  id              String      @id @default(cuid())
+  meetingId       String      @unique
+  provider        String
+  storageKey      String
+  durationSec     Int?
+  sizeBytes       BigInt?
+  status          RecordingStatus @default(PROCESSING)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+}
+
+enum RecordingStatus {
+  PROCESSING
+  READY
+  FAILED
+  DELETED
+}
+
+model Transcript {
+  id              String      @id @default(cuid())
+  meetingId       String      @unique
+  language        String?
+  fullText        String?     @db.Text
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments        TranscriptSegment[]
+}
+
+model TranscriptSegment {
+  id              String      @id @default(cuid())
+  transcriptId    String
+  speakerLabel    String?
+  startMs         Int
+  endMs           Int
+  text            String      @db.Text
+  confidence      Float?
+  createdAt       DateTime    @default(now())
+
+  transcript      Transcript  @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+
+  @@index([transcriptId, startMs])
+}
+
+model Summary {
+  id              String      @id @default(cuid())
+  meetingId       String
+  kind            SummaryKind @default(AUTO)
+  content         String      @db.Text
+  createdAt       DateTime    @default(now())
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+}
+
+enum SummaryKind {
+  AUTO
+  MANUAL
+  ACTION_ITEMS
+}
+
+model ActionItem {
+  id              String      @id @default(cuid())
+  meetingId       String
+  ownerUserId     String?
+  text            String      @db.Text
+  status          ActionStatus @default(OPEN)
+  dueDate         DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  meeting         Meeting     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  owner           User?       @relation("ActionOwner", fields: [ownerUserId], references: [id])
+
+  @@index([meetingId, status])
+}
+
+enum ActionStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+model AuditLog {
+  id              String      @id @default(cuid())
+  workspaceId     String?
+  actorUserId     String?
+  entityType      String
+  entityId        String
+  action          String
+  payload         Json?
+  createdAt       DateTime    @default(now())
+
+  actor           User?       @relation(fields: [actorUserId], references: [id])
+
+  @@index([workspaceId, createdAt])
+  @@index([entityType, entityId])
+}

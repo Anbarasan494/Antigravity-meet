@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#08090a">
+  <title>CircleCall Meeting</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="room">
+
+  <!-- ── Name / pre-join modal ── -->
+  <div id="name-modal" class="modal-overlay">
+    <div class="mesh-bg modal-mesh">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+    </div>
+    <div class="modal-box prejoin-box">
+      <div class="modal-logo">
+        <div class="logo-icon sm"><span class="logo-ring-outer"></span><span class="logo-ring-inner"></span><span class="logo-core"></span></div>
+        <span class="logo-wordmark sm">CircleCall</span>
+      </div>
+      <h2 class="modal-title">Ready to join?</h2>
+      <p id="room-code-display" class="modal-room-chip"></p>
+
+      <!-- Camera preview -->
+      <div class="preview-wrap">
+        <video id="preview-video" class="preview-video" autoplay playsinline muted></video>
+        <div id="preview-avatar" class="preview-avatar hidden">
+          <span id="preview-initial">?</span>
+        </div>
+        <!-- Preview mic/cam buttons -->
+        <div class="preview-controls">
+          <button id="preview-mic-btn" class="preview-btn">
+            <span class="preview-btn-icon"></span>
+          </button>
+          <button id="preview-cam-btn" class="preview-btn">
+            <span class="preview-btn-icon"></span>
+          </button>
+        </div>
+      </div>
+
+      <input id="name-input" class="modal-input" placeholder="Your display name" maxlength="30" autocomplete="off" />
+      <div id="room-name-wrap" style="display:none">
+        <input id="room-name-input" class="modal-input" placeholder="Room name (optional)" maxlength="50" autocomplete="off" />
+      </div>
+      <button class="btn-modal-join" onclick="enterRoom()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+        Join Now
+        <span class="btn-shimmer"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ── Toast ── -->
+  <div id="toast"></div>
+
+  <!-- ── Meeting UI ── -->
+  <div class="meeting-container" id="meeting-ui" style="display:none">
+
+    <div class="video-area">
+
+      <!-- Top bar -->
+      <div class="top-bar">
+        <div class="tb-left">
+          <div class="logo-icon xs"><span class="logo-ring-outer"></span><span class="logo-ring-inner"></span><span class="logo-core"></span></div>
+          <span class="logo-wordmark xs">CircleCall</span>
+        </div>
+        <div class="tb-center">
+          <span id="host-badge-label" class="host-badge" style="display:none"> Host</span>
+          <div class="room-pill">
+            <span class="room-pill-dot"></span>
+            <span id="room-id-label" class="room-pill-code"></span>
+            <button class="pill-copy-btn" onclick="copyRoomCode()" title="Copy meeting link">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+          </div>
+          <span id="room-name-display" class="room-name-label" style="display:none"></span>
+        </div>
+        <div class="tb-right">
+          <div id="call-timer" class="call-timer">00:00</div>
+          <div class="live-dot"></div>
+        </div>
+      </div>
+
+      <!-- Video grid -->
+      <div id="video-grid"></div>
+
+      <!-- Controls — icon-only (no text labels except People count) -->
+      <div class="controls">
+        <button id="btn-mute" class="ctrl-btn ctrl-btn--active" onclick="toggleMute()" title="Mute / Unmute">
+          <span class="ctrl-icon"></span>
+        </button>
+        <button id="btn-camera" class="ctrl-btn ctrl-btn--active" onclick="toggleCamera()" title="Camera on / off">
+          <span class="ctrl-icon"></span>
+        </button>
+        <button id="btn-screen" class="ctrl-btn" onclick="toggleScreenShare()" title="Share screen">
+          <span class="ctrl-icon"></span>
+        </button>
+        <button id="btn-people" class="ctrl-btn" onclick="togglePanel('participants')" title="Participants">
+          <span class="ctrl-icon"></span>
+          <span class="ctrl-badge" id="participant-count">1</span>
+        </button>
+        <button id="btn-chat" class="ctrl-btn" onclick="togglePanel('chat')" title="Chat" style="position:relative">
+          <span class="ctrl-icon"></span>
+          <span id="chat-badge" class="chat-badge" style="display:none">0</span>
+        </button>
+        <button id="btn-notes" class="ctrl-btn" onclick="togglePanel('notes')" title="Notes">
+          <span class="ctrl-icon"></span>
+        </button>
+        <button class="ctrl-btn leave-btn" onclick="leave()" title="Leave meeting">
+          <span class="ctrl-icon"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Side panel -->
+    <div class="side-panel" id="side-panel">
+
+      <!-- Participants -->
+      <div id="panel-participants" class="panel-view" style="display:none">
+        <div class="panel-header">
+          <h3>Participants</h3>
+          <button class="panel-close" onclick="closePanel()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <ul id="participants-list"></ul>
+      </div>
+
+      <!-- Chat -->
+      <div id="panel-chat" class="panel-view chat-view" style="display:none">
+        <div class="panel-header">
+          <h3>Chat</h3>
+          <button class="panel-close" onclick="closePanel()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <!-- Chat mode tabs -->
+        <div class="chat-tabs">
+          <button class="chat-tab active" id="tab-public" onclick="switchChatTab('public')">Everyone</button>
+          <button class="chat-tab" id="tab-private" onclick="switchChatTab('private')">Private</button>
+        </div>
+        <!-- Private chat: recipient selector -->
+        <div id="private-recipient-wrap" style="display:none" class="private-recipient-wrap">
+          <select id="private-recipient" class="private-select">
+            <option value="">— Select person —</option>
+          </select>
+        </div>
+        <ul id="messages"></ul>
+        <ul id="private-messages" style="display:none"></ul>
+        <div class="chat-input-row">
+          <button class="emoji-toggle-btn" id="emoji-toggle" onclick="toggleEmojiPicker()" title="Emoji">😊</button>
+          <input id="chat_message" class="chat-input" placeholder="Message everyone…" maxlength="500" autocomplete="off" />
+          <button class="btn-send" onclick="sendMessage()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+        <!-- Emoji picker -->
+        <div id="emoji-picker" class="emoji-picker" style="display:none">
+          <button class="emoji-btn" onclick="insertEmoji('👍')">👍</button>
+          <button class="emoji-btn" onclick="insertEmoji('👌')">👌</button>
+          <button class="emoji-btn" onclick="insertEmoji('😂')">😂</button>
+          <button class="emoji-btn" onclick="insertEmoji('👏')">👏</button>
+          <button class="emoji-btn" onclick="insertEmoji('❤️')">❤️</button>
+        </div>
+      </div>
+
+      <!-- Notes -->
+      <div id="panel-notes" class="panel-view notes-view" style="display:none">
+        <div class="panel-header">
+          <h3>Meeting Notes</h3>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="notes-dl-btn" onclick="downloadNotesPDF()" title="Download as PDF">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              PDF
+            </button>
+            <button class="panel-close" onclick="closePanel()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="notes-body">
+          <p class="notes-hint">Your personal notes — only visible to you.</p>
+          <textarea id="notes-area" class="notes-area" placeholder="Type your personal meeting notes here… Only you can see these."></textarea>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://unpkg.com/peerjs@1.3.1/dist/peerjs.min.js"></script>
+  <script src="/script.js"></script>
+
+  <script>
+    // Update preview avatar initial when name is typed
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("name-input")?.addEventListener("input", e => {
+        const initial = document.getElementById("preview-initial")
+        if (initial) initial.textContent = (e.target.value.trim()[0] || "?").toUpperCase()
+      })
+      // Only show room name input for the meeting creator
+      const isCreator = new URLSearchParams(window.location.search).get("host") === "1"
+      if (isCreator) document.getElementById("room-name-wrap").style.display = "block"
+      // Preview SVG icons are injected by initPreview() inside script.js
+
+      // ── Mobile: tap backdrop (side-panel::before) to close panel ──
+      const sidePanel = document.getElementById("side-panel")
+      if (sidePanel) {
+        sidePanel.addEventListener("click", e => {
+          // If user tapped outside the visible panel content (on the dimmed backdrop)
+          if (e.target === sidePanel) {
+            if (typeof closePanel === "function") closePanel()
+          }
+        })
+      }
+
+      // ── Mobile: push content up when keyboard opens (iOS Safari fix) ──
+      // Uses visualViewport API where available
+      if (window.visualViewport) {
+        const vv = window.visualViewport
+        let keyboardOpen = false
+        vv.addEventListener("resize", () => {
+          const panel = document.getElementById("side-panel")
+          if (!panel || !panel.classList.contains("open")) return
+          // When keyboard opens, viewport height shrinks
+          const heightDiff = window.innerHeight - vv.height
+          if (heightDiff > 100) {
+            // Keyboard is open — shift panel up by the keyboard height
+            panel.style.transform = `translateY(-${Math.max(0, heightDiff - vv.offsetTop)}px)`
+            keyboardOpen = true
+          } else {
+            panel.style.transform = ""
+            keyboardOpen = false
+          }
+        })
+      }
+
+      // ── Mobile: prevent double-tap zoom on control buttons ──
+      document.querySelectorAll(".ctrl-btn, .btn-new-meeting, .btn-modal-join, .btn-join")
+        .forEach(btn => {
+          btn.addEventListener("touchend", e => e.preventDefault(), { passive: false })
+        })
+    })
+  </script>
+</body>
+</html>
